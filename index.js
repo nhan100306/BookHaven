@@ -1,8 +1,10 @@
 import { registerRootComponent } from 'expo';
+import { ExpoRoot } from 'expo-router';
 
-import App from './App';
+// Keep this exported so Fast Refresh can update the route context.
+export function App() {
+  const context = require.context('./src/app');
+  return <ExpoRoot context={context} />;
+}
 
-// registerRootComponent calls AppRegistry.registerComponent('main', () => App);
-// It also ensures that whether you load the app in Expo Go or in a native build,
-// the environment is set up appropriately
 registerRootComponent(App);

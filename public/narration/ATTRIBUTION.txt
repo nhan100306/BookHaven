@@ -1,0 +1,26 @@
+BookHaven speech synthesis
+
+The Vietnamese voice uses the Piper Vais1000 medium model. It was trained
+using the VAIS-1000 Vietnamese Speech Synthesis Corpus (CC BY 4.0).
+https://huggingface.co/rhasspy/piper-voices/tree/main/vi/vi_VN/vais1000/medium
+https://creativecommons.org/licenses/by/4.0/
+
+The Vietnamese male voice uses the Piper VIVOS x_low model, speaker VIVOSSPK09.
+The upstream VIVOS corpus is licensed CC BY-NC-SA 4.0.
+https://huggingface.co/rhasspy/piper-voices/tree/main/vi/vi_VN/vivos/x_low
+https://creativecommons.org/licenses/by-nc-sa/4.0/
+
+The English voice uses the Piper Lessac medium model. The model card links
+to the original Lessac Blizzard 2013 dataset and its license.
+https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_US/lessac/medium
+
+The English male voice uses the Piper Joe medium model, based on CC0 data.
+https://huggingface.co/rhasspy/piper-voices/tree/a6a610ca99eea18a5730d7db5b46ad129b80d5ac/en/en_US/joe/medium
+
+BookHaven uses Piper to synthesize the text on the device and adjusts the
+playback pace and spacing between passages.
+https://github.com/diffusion-studio/piper-wasm
+https://github.com/microsoft/onnxruntime
+
+The basic fallback uses the GPL-licensed eSpeak NG engine.
+https://github.com/ianmarmour/espeak-ng.js
