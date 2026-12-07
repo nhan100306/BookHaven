@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { useRouter } from 'expo-router';
+import React, { useCallback, useMemo, useState } from 'react';
+import { useFocusEffect, useRouter } from 'expo-router';
 import {
   ScrollView,
   Text,
@@ -8,7 +8,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import useAccountStorage from '../hooks/useAccountStorage';
 import { Ionicons } from '@expo/vector-icons';
 import sampleBooks, { bookCategories } from '../data/sampleBooks';
 import BookSpineCarousel from '../components/BookSpineCarousel';
@@ -34,18 +34,19 @@ export default function ExploreScreen() {
   const { colors, mode: themeMode, titleFont } = useAppTheme();
   const styles = themedStyles[themeMode];
   const router = useRouter();
+  const storage = useAccountStorage();
   const [query, setQuery] = useState('');
   const [ageFilter, setAgeFilter] = useState(AGE_FILTERS[0]);
   const [categoryFilter, setCategoryFilter] = useState('Tất cả');
   const [favoriteIds, setFavoriteIds] = useState([]);
 
-  useEffect(() => {
+  useFocusEffect(useCallback(() => {
     let mounted = true;
-    AsyncStorage.getItem(FAVORITES_KEY).then((saved) => {
-      if (mounted && saved) setFavoriteIds(JSON.parse(saved));
+    storage.getItem(FAVORITES_KEY).then((saved) => {
+      if (mounted) setFavoriteIds(saved ? JSON.parse(saved) : []);
     }).catch(() => {});
     return () => { mounted = false; };
-  }, []);
+  }, [storage]));
 
   const filteredBooks = useMemo(() => sampleBooks.filter((book) => {
     const normalizedQuery = query.trim().toLocaleLowerCase();
@@ -64,7 +65,7 @@ export default function ExploreScreen() {
       ? favoriteIds.filter((id) => id !== book.id)
       : [...favoriteIds, book.id];
     setFavoriteIds(nextIds);
-    AsyncStorage.setItem(FAVORITES_KEY, JSON.stringify(nextIds)).catch(() => {});
+    storage.setItem(FAVORITES_KEY, JSON.stringify(nextIds)).catch(() => {});
   };
 
   return (

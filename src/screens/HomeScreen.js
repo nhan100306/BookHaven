@@ -1,6 +1,6 @@
-import React, { useEffect, useState, useMemo } from 'react';
-import { useRouter } from 'expo-router';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import React, { useCallback, useState, useMemo } from 'react';
+import { Link, useFocusEffect, useRouter } from 'expo-router';
+import useAccountStorage from '../hooks/useAccountStorage';
 import {
   View,
   Text,
@@ -8,6 +8,7 @@ import {
   ScrollView,
   TouchableOpacity,
   ActivityIndicator,
+  useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -17,16 +18,20 @@ import BookSpineCarousel from '../components/BookSpineCarousel';
 import sampleBooks, { bookCategories } from '../data/sampleBooks';
 import { readerRoute } from '../utils/readerRoute';
 import { audiobookRoute } from '../utils/bookNarration';
+import { accountDisplayName, useAccount } from '../services/bookhavenAuth';
 
 const FAVORITES_KEY = '@bookhaven_favorites';
 const LAST_READ_KEY = '@bookhaven_last_read';
-const HISTORY_KEY = '@bookhaven_history';
-const READ_EVENTS_KEY = '@bookhaven_read_events';
 
 export default function HomeScreen() {
   const { colors, mode: themeMode, titleFont } = useAppTheme();
   const styles = themedStyles[themeMode];
   const router = useRouter();
+  const { width, fontScale } = useWindowDimensions();
+  const wideHeader = width >= 720 && fontScale <= 1.3;
+  const user = useAccount((state) => state.session?.user);
+  const accountName = accountDisplayName(user);
+  const storage = useAccountStorage();
   const [books] = useState(sampleBooks);
   const [loading] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState('Tất cả');
@@ -35,12 +40,15 @@ export default function HomeScreen() {
   const [showFavorites, setShowFavorites] = useState(false);
   const [lastReadBook, setLastReadBook] = useState(null);
 
-  useEffect(() => {
-    AsyncStorage.multiGet([FAVORITES_KEY, LAST_READ_KEY]).then(([favorites, lastRead]) => {
-      if (favorites?.[1]) setFavoriteIds(JSON.parse(favorites[1]));
-      if (lastRead?.[1]) setLastReadBook(JSON.parse(lastRead[1]));
+  useFocusEffect(useCallback(() => {
+    let active = true;
+    storage.multiGet([FAVORITES_KEY, LAST_READ_KEY]).then(([favorites, lastRead]) => {
+      if (!active) return;
+      setFavoriteIds(favorites[1] ? JSON.parse(favorites[1]) : []);
+      setLastReadBook(lastRead[1] ? JSON.parse(lastRead[1]) : null);
     }).catch(() => {});
-  }, []);
+    return () => { active = false; };
+  }, [storage]));
 
   // Lọc sách theo tab thể loại & từ khóa tìm kiếm
   const filteredBooks = useMemo(() => {
@@ -62,17 +70,6 @@ export default function HomeScreen() {
       router.push(audiobookRoute(book));
       return;
     }
-    AsyncStorage.setItem(LAST_READ_KEY, JSON.stringify({ id: book.id, title: book.title })).catch(() => {});
-    AsyncStorage.getItem(HISTORY_KEY).then((saved) => {
-      const history = saved ? JSON.parse(saved) : [];
-      const coverBook = sampleBooks.find((sample) => sample.title.toLocaleLowerCase() === (book.title || '').toLocaleLowerCase()) || sampleBooks[0];
-      const nextHistory = [{ id: book.id, title: book.title, author: book.author, category: book.category, description: book.description, total_pages: book.total_pages, coverId: coverBook.id, openedAt: new Date().toISOString() }, ...history.filter((item) => item.id !== book.id)].slice(0, 30);
-      return AsyncStorage.setItem(HISTORY_KEY, JSON.stringify(nextHistory));
-    }).catch(() => {});
-    AsyncStorage.getItem(READ_EVENTS_KEY).then((saved) => {
-      const events = saved ? JSON.parse(saved) : [];
-      return AsyncStorage.setItem(READ_EVENTS_KEY, JSON.stringify([new Date().toISOString(), ...events].slice(0, 100)));
-    }).catch(() => {});
     setLastReadBook({ id: book.id, title: book.title });
     router.push(readerRoute(book));
   };
@@ -82,7 +79,7 @@ export default function HomeScreen() {
       ? favoriteIds.filter((id) => id !== book.id)
       : [...favoriteIds, book.id];
     setFavoriteIds(nextIds);
-    AsyncStorage.setItem(FAVORITES_KEY, JSON.stringify(nextIds)).catch(() => {});
+    storage.setItem(FAVORITES_KEY, JSON.stringify(nextIds)).catch(() => {});
   };
 
   const resumeBook = books.find((book) => book.id === lastReadBook?.id);
@@ -92,7 +89,19 @@ export default function HomeScreen() {
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         {/* Header thương hiệu BookHaven */}
         <View style={styles.header}>
-          <View style={styles.themeControl}><ThemeToggle /></View>
+          <View pointerEvents="box-none" style={[styles.headerControls, wideHeader && styles.headerControlsWide]}>
+            <Link href="/account" asChild>
+              <TouchableOpacity
+                accessibilityLabel={user ? `Tài khoản của ${accountName}` : 'Tài khoản'}
+                activeOpacity={0.8}
+                style={styles.accountButton}
+              >
+                <Ionicons name={user ? 'person-circle' : 'person-circle-outline'} size={21} color={colors.accentBrown} />
+                <Text numberOfLines={1} style={styles.accountButtonText}>{accountName}</Text>
+              </TouchableOpacity>
+            </Link>
+            <ThemeToggle />
+          </View>
           <Text style={styles.subBrand}>GÓC ĐỌC THƯ GIÃN CỦA BẠN</Text>
           <Text style={[styles.brandTitle, titleFont]}>BookHaven</Text>
           <Text style={styles.tagline}>Mở một cuốn sách, mở một thế giới.</Text>
@@ -185,7 +194,29 @@ export default function HomeScreen() {
 const themedStyles = createThemeStyles((colors) => ({
   safeArea: { flex: 1 },
   content: { width: '100%', maxWidth: 1040, alignSelf: 'center', paddingBottom: 20 },
-  themeControl: { position: 'absolute', top: 10, right: 16, zIndex: 1 },
+  headerControls: {
+    alignSelf: 'stretch',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    marginBottom: 6,
+  },
+  headerControlsWide: { position: 'absolute', top: 10, left: 16, right: 16, zIndex: 1 },
+  accountButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    minHeight: 44,
+    maxWidth: 175,
+    gap: 7,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 22,
+    borderWidth: 1.5,
+    borderColor: colors.accentBrown,
+    backgroundColor: colors.cardPaper,
+  },
+  accountButtonText: { flexShrink: 1, color: colors.accentBrown, fontSize: 13, fontWeight: '700' },
   header: {
     alignItems: 'center',
     paddingTop: 19,

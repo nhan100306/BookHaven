@@ -31,7 +31,10 @@ export default function AudiobookScreen({ book, initialChapterIndex }) {
   const { colors, mode: themeMode, titleFont } = useAppTheme();
   const styles = themedStyles[themeMode];
   const suspendMusic = useSuspendPersonalMusic();
-  const voiceChoice = useReaderSettings((state) => state.settings.narrationVoice) || 'auto';
+  const language = narrationLanguage(book);
+  const english = language.startsWith('en');
+  const voiceKey = english ? 'englishNarrationVoice' : 'narrationVoice';
+  const voiceChoice = useReaderSettings((state) => state.settings[voiceKey]) || 'auto';
   const updateSettings = useReaderSettings((state) => state.update);
   const contentRef = useRef(null);
   const chapters = useMemo(() => book.chapters.map((chapter, bookIndex) => ({ ...chapter, bookIndex }))
@@ -46,13 +49,11 @@ export default function AudiobookScreen({ book, initialChapterIndex }) {
   const command = useRef(0);
   const autoplayRecording = useRef(false);
   const current = chapters[index];
-  const language = narrationLanguage(book);
   const narrationStyle = language.startsWith('vi')
     ? (book.category === 'Truyện thơ' || book.category === 'Khúc ngâm' ? 'verse' : 'prose')
     : undefined;
   const sectionName = book.content_kind === 'summary' || book.content_kind === 'comic' ? 'Trang' : 'Chương';
   const recordingSource = chapterRecording(current);
-  const recorded = Boolean(recordingSource);
   const recording = useAudioPlayer(recordingSource);
   const status = useAudioPlayerStatus(recording);
   const recordingRef = useRef(recording);
@@ -62,6 +63,9 @@ export default function AudiobookScreen({ book, initialChapterIndex }) {
     play, pause: pauseSpeech, seek, position, spokenWord, playing: speechPlaying, loading: speechLoading, error, getResumeWord,
   } = useBookNarration(language);
   const totalWords = narration.offsets.length;
+  const shouldPlayRecording = (chapter, choice) => Boolean(chapterRecording(chapter) &&
+    (!english || choice === 'auto' || !chapterText(book, chapter).trim()));
+  const recorded = shouldPlayRecording(current, voiceChoice);
   const duration = recorded ? status.duration || 0 : totalWords * SECONDS_PER_WORD;
   const elapsed = recorded ? status.currentTime || 0 : position * SECONDS_PER_WORD;
   const transcriptWord = recorded ? recordingWord(elapsed, duration, totalWords) : spokenWord;
@@ -76,16 +80,17 @@ export default function AudiobookScreen({ book, initialChapterIndex }) {
     const player = recordingRef.current;
     player.pause();
     pauseSpeech();
-  }, [pauseSpeech]);
+  }, [pauseSpeech, setStarting]);
 
-  const playRecording = useCallback(async () => {
+  const playRecording = useCallback(async (resumeAt) => {
     const request = ++command.current;
     setStarting(true);
     setRecordingError('');
     try {
       await preparePlaybackAudioSession();
       if (request !== command.current) return;
-      if (recording.duration > 0 && recording.currentTime >= recording.duration - 0.1) await recording.seekTo(0);
+      if (resumeAt !== undefined) await recording.seekTo(resumeAt);
+      else if (recording.duration > 0 && recording.currentTime >= recording.duration - 0.1) await recording.seekTo(0);
       if (request !== command.current) return;
       handledFinish.current = false;
       recording.setPlaybackRate(rate);
@@ -95,18 +100,18 @@ export default function AudiobookScreen({ book, initialChapterIndex }) {
     } finally {
       if (request === command.current) setStarting(false);
     }
-  }, [rate, recording]);
+  }, [rate, recording, setRecordingError, setStarting]);
 
   useEffect(() => {
     if (!recorded || !autoplayRecording.current) return;
     autoplayRecording.current = false;
     playRecording();
-  }, [recorded, playRecording]);
+  }, [index, recorded, playRecording]);
 
   useFocusEffect(useCallback(() => () => {
     pause();
     setTimer(null);
-  }, [pause]));
+  }, [pause, setTimer]));
 
   useFocusEffect(useCallback(() => {
     if (!showMusic) return suspendMusic();
@@ -126,7 +131,7 @@ export default function AudiobookScreen({ book, initialChapterIndex }) {
     play(chapterIndex === index ? narration : prepareNarration(chapterText(book, chapter), narrationStyle), word, speed, voice, () => {
       const next = chapters[chapterIndex + 1];
       if (!next) return;
-      const nextRecording = chapterRecording(next);
+      const nextRecording = shouldPlayRecording(next, voice);
       if (nextRecording) autoplayRecording.current = true;
       setIndex(chapterIndex + 1);
       if (nextRecording) seek(0);
@@ -144,7 +149,7 @@ export default function AudiobookScreen({ book, initialChapterIndex }) {
     setRecordingError('');
     setIndex(nextIndex);
     setMenu(null);
-    if (resume && chapterRecording(chapter)) autoplayRecording.current = true;
+    if (resume && shouldPlayRecording(chapter, voiceChoice)) autoplayRecording.current = true;
     else if (resume) playChapter(nextIndex, 0, rate);
     else seek(0);
   };
@@ -204,8 +209,20 @@ export default function AudiobookScreen({ book, initialChapterIndex }) {
       select: () => {
         setMenu(null);
         if (id === voiceChoice) return;
-        updateSettings({ narrationVoice: id });
-        if (playing) playChapter(index, getResumeWord(), rate, id);
+        const resumeWord = recorded ? Math.max(0, transcriptWord) : getResumeWord();
+        const nextRecorded = shouldPlayRecording(current, id);
+        updateSettings({ [voiceKey]: id });
+        if (recorded) pause();
+        if (nextRecorded) {
+          pauseSpeech();
+          const time = (status.duration || recording.duration || 0) * Math.min(resumeWord / totalWords, 1);
+          if (playing) playRecording(time);
+          else recording.seekTo(time).catch(() => setRecordingError('Không tua được bản thu sách nói.'));
+        } else if (playing) {
+          playChapter(index, resumeWord, rate, id);
+        } else {
+          seek(resumeWord);
+        }
       },
     }))
     : menu === 'chapters'
@@ -265,7 +282,7 @@ export default function AudiobookScreen({ book, initialChapterIndex }) {
             <>
               <AudiobookArtwork book={book} sectionId={current.id} narration={narration} word={transcriptWord} recorded={recorded}
                 voiceLabel={voiceChoice === 'auto' ? null : VOICES.find(({ id }) => id === voiceChoice)?.label}
-                onChooseVoice={recorded ? undefined : () => setMenu('voice')} />
+                onChooseVoice={totalWords > 0 && (english || !recorded) ? () => setMenu('voice') : undefined} />
               <Text style={[styles.title, titleFont]}>{book.title.normalize('NFC')}</Text>
               <Text style={styles.byline}>{book.author} · {narrationLabel(book)}</Text>
               {recorded && <Text style={styles.muted}>{current.audioNarrator} · Bản thu sẵn</Text>}

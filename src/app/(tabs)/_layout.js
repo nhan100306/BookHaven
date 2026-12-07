@@ -4,6 +4,7 @@ import { Tabs, useIsFocused } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useAppTheme } from '../../theme/AppTheme';
 import useReducedMotion from '../../hooks/useReducedMotion';
+import { useAccount } from '../../services/bookhavenAuth';
 
 const TAB_ICONS = {
   index: ['book-outline', 'book'],
@@ -45,7 +46,12 @@ function TabScene({ children }) {
   );
 }
 
-const renderTabScene = ({ children }) => <TabScene>{children}</TabScene>;
+function AccountTabScene({ children, routeName }) {
+  const userId = useAccount((state) => state.session?.user.id);
+  return <TabScene key={routeName === 'audio' ? 'audio' : userId ?? 'guest'}>{children}</TabScene>;
+}
+
+const renderTabScene = ({ children, route }) => <AccountTabScene routeName={route.name}>{children}</AccountTabScene>;
 
 const styles = StyleSheet.create({
   scene: { flex: 1 },

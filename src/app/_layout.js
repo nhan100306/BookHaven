@@ -10,6 +10,9 @@ import OfflineBanner from '../components/OfflineBanner';
 import { PersonalMusicProvider } from '../context/PersonalMusicContext';
 import { saveWebCovers } from '../services/saveWebCovers';
 import { startSavingIOSCovers } from '../services/iosBookCovers';
+import { useAccount, watchAccount } from '../services/bookhavenAuth';
+import { watchReaderSync } from '../services/readerSync';
+import { migrateReadingHistory } from '../services/readingHistory';
 
 function AppStack() {
   const { mode, colors } = useAppTheme();
@@ -40,6 +43,7 @@ function AppStack() {
             <Stack.Screen name="(tabs)" />
             <Stack.Screen name="reader" options={{ animation: 'slide_from_right' }} />
             <Stack.Screen name="audiobook" options={{ animation: 'slide_from_bottom' }} />
+            <Stack.Screen name="account" />
           </Stack>
         </SafeAreaProvider>
       </View>
@@ -48,6 +52,11 @@ function AppStack() {
 }
 
 export default function RootLayout() {
+  const userId = useAccount((state) => state.session?.user.id);
+  useEffect(watchAccount, []);
+  useEffect(() => watchReaderSync(userId), [userId]);
+  useEffect(() => { migrateReadingHistory(userId).catch(() => {}); }, [userId]);
+
   useEffect(() => {
     saveWebCovers().catch(() => {});
     return startSavingIOSCovers();

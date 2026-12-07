@@ -3,16 +3,13 @@ import { router, useFocusEffect } from 'expo-router';
 import { ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useAccount } from '../services/bookhavenAuth';
+import { loadReadingHistory } from '../services/readingHistory';
 import sampleBooks from '../data/sampleBooks';
 import { createThemeStyles, useAppTheme } from '../theme/AppTheme';
 import ThemeToggle from '../components/ThemeToggle';
 import BookCoverImage from '../components/BookCoverImage';
 import { readerRoute } from '../utils/readerRoute';
-
-const HISTORY_KEY = '@bookhaven_history';
-const TIME_KEY = '@bookhaven_reading_time';
-const READ_EVENTS_KEY = '@bookhaven_read_events';
 
 export default function HistoryScreen() {
   const { colors, mode: themeMode, titleFont } = useAppTheme();
@@ -20,22 +17,21 @@ export default function HistoryScreen() {
   const [history, setHistory] = useState([]);
   const [minutesRead, setMinutesRead] = useState(0);
   const [daysRead, setDaysRead] = useState(0);
+  const userId = useAccount((state) => state.session?.user.id);
 
   useFocusEffect(useCallback(() => {
     let active = true;
-    Promise.all([AsyncStorage.getItem(HISTORY_KEY), AsyncStorage.getItem(TIME_KEY), AsyncStorage.getItem(READ_EVENTS_KEY)]).then(([savedHistory, savedTime, savedEvents]) => {
+    loadReadingHistory(userId).then(({ books, minutesRead, daysRead }) => {
       if (!active) return;
-      const entries = savedHistory ? JSON.parse(savedHistory) : [];
-      setHistory(entries.flatMap((entry) => {
+      setHistory(books.flatMap((entry) => {
         const book = sampleBooks.find((sample) => sample.id === entry.id || sample.title === entry.title);
         return book ? [{ ...entry, id: book.id, coverId: book.id, title: book.title, author: book.author, category: book.category, description: book.description, total_pages: book.total_pages }] : [];
       }));
-      setMinutesRead(Math.floor(Number(savedTime || 0) / 60));
-      const events = savedEvents ? JSON.parse(savedEvents) : [];
-      setDaysRead(new Set(events.map((item) => new Date(item).toDateString())).size);
+      setMinutesRead(minutesRead);
+      setDaysRead(daysRead);
     }).catch(() => {});
     return () => { active = false; };
-  }, []));
+  }, [userId]));
 
   const openItem = (item) => {
     const book = sampleBooks.find((sample) => sample.id === item.id);

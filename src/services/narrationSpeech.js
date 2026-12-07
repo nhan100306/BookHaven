@@ -1,4 +1,4 @@
-import { Platform } from 'react-native';
+import { Platform, TurboModuleRegistry } from 'react-native';
 import * as Speech from 'expo-speech';
 import { preparePlaybackAudioSession } from './playbackAudioSession';
 import { pickNarrationVoice, voicesForNarrationChoice } from '../utils/bookNarration';
@@ -26,7 +26,8 @@ export function prefetchSpeech(passages, session, rate) {
 export async function prepareSpeech(language, choice) {
   const ios = Platform.OS === 'ios';
   const vietnameseMale = language.startsWith('vi') && choice === 'male';
-  if (vietnameseMale) {
+  // Loading either Sherpa entry point eagerly enforces both native modules.
+  if (vietnameseMale && TurboModuleRegistry.get('SherpaOnnx') && TurboModuleRegistry.get('ReactNativeFs')) {
     const backend = await import('./vietnameseMaleVoice.native').catch(() => null);
     if (backend) {
       await preparePlaybackAudioSession();
@@ -38,7 +39,7 @@ export async function prepareSpeech(language, choice) {
     || pickNarrationVoice(available, language);
   const preferred = pick(voicesForNarrationChoice(voices, choice));
   if (vietnameseMale && !preferred) {
-    return { unavailableMessage: 'Thiết bị chưa có giọng nam tiếng Việt phù hợp. Bản cài riêng BookHaven hỗ trợ giọng Nam Tự Tin.' };
+    return { unavailableMessage: 'Thiết bị chưa có giọng nam tiếng Việt. Hãy chọn Tự động hoặc dùng bản cài BookHaven có giọng Nam Tự Tin.' };
   }
   if (ios && (choice === 'male' || choice === 'female') && !preferred) {
     const gender = choice === 'male' ? 'nam' : 'nữ';

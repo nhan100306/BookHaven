@@ -1,9 +1,11 @@
-import React from 'react';
+import React, { useCallback } from 'react';
+import { useFocusEffect } from 'expo-router';
 import { Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import Slider from '@react-native-community/slider';
 import { useAudioPlayerStatus } from 'expo-audio';
 import { usePersonalMusic } from '../context/PersonalMusicContext';
+import { MAX_ACCOUNT_TRACK_BYTES } from '../services/accountMusic';
 import readingMusic from '../data/readingMusic';
 import { createThemeStyles, useAppTheme } from '../theme/AppTheme';
 
@@ -12,7 +14,11 @@ export default function PersonalMusicPanel() {
   const styles = themedStyles[themeMode];
   const { player, activeTrack, personalTracks, audioPlayIntent, volume, setVolume, loopEnabled, shuffleEnabled,
     libraryMessage, importing, addPersonalTracks, removeTrack, chooseTrack, togglePlayback, toggleLoop, toggleShuffle,
+    userId, guestTracksAvailable, copyGuestTracks, refreshLibrary,
   } = usePersonalMusic();
+  useFocusEffect(useCallback(() => {
+    if (userId) refreshLibrary();
+  }, [refreshLibrary, userId]));
   const status = useAudioPlayerStatus(player);
   const audioIsPlaying = Boolean(activeTrack && !status.error && (audioPlayIntent ?? status.playing));
   const toggle = () => togglePlayback(Boolean(status.error));
@@ -27,6 +33,8 @@ export default function PersonalMusicPanel() {
 
   const renderLocalTrack = (track) => {
     const playing = activeTrack?.id === track.id && audioIsPlaying;
+    const trackLabel = !userId ? 'Trên thiết bị' : track.synced ? 'Đã đồng bộ'
+      : track.size > MAX_ACCOUNT_TRACK_BYTES ? 'Trên thiết bị · Vượt giới hạn 50 MB' : 'Chờ đồng bộ';
     return (
       <TouchableOpacity key={track.id} style={styles.trackRow} accessibilityRole="button" onPress={() => handleSuggestedTrackPress(track)}>
         <View style={[styles.trackIcon, playing && styles.trackIconActive]}>
@@ -34,7 +42,7 @@ export default function PersonalMusicPanel() {
         </View>
         <View style={styles.rowText}>
           <Text style={styles.rowTitle} numberOfLines={1}>{track.name}</Text>
-          <Text style={styles.rowSub}>{playing ? 'Đang phát' : 'Trên thiết bị'}</Text>
+          <Text style={styles.rowSub}>{playing ? 'Đang phát' : trackLabel}</Text>
         </View>
         <TouchableOpacity onPress={(event) => { event.stopPropagation(); removeTrack(track); }} accessibilityLabel={'Xóa ' + track.name}>
           <Ionicons name="trash-outline" size={20} color={colors.textMuted} />
@@ -63,6 +71,11 @@ export default function PersonalMusicPanel() {
         <View style={styles.rowText}><Text style={styles.rowTitle}>Tải nhạc từ thiết bị</Text><Text style={styles.rowSub}>MP3, M4A, WAV · Chọn một hoặc nhiều tệp</Text></View>
         <Ionicons name="add-circle" size={23} color={colors.accentAmber} />
       </TouchableOpacity>
+      {userId && guestTracksAvailable && (
+        <TouchableOpacity accessibilityRole="button" style={styles.shuffleButton} disabled={importing} onPress={copyGuestTracks}>
+          <Text style={styles.shuffleText}>Chép nhạc đã lưu trên thiết bị vào tài khoản</Text>
+        </TouchableOpacity>
+      )}
 
       {libraryMessage ? <Text accessibilityLiveRegion="polite" style={styles.libraryMessage}>{libraryMessage}</Text> : null}
 
@@ -104,7 +117,9 @@ export default function PersonalMusicPanel() {
       <View style={styles.volumeCard}>
         <View style={styles.volumeHead}><Ionicons name="volume-medium-outline" size={18} color={colors.accentBrown} /><Text style={styles.volumeLabel}>Âm lượng</Text><Text style={styles.volumeValue}>{Math.round(volume * 100)}%</Text></View>
         <Slider minimumValue={0} maximumValue={1} step={0.01} value={volume} onValueChange={setVolume} minimumTrackTintColor={colors.accentAmber} maximumTrackTintColor={colors.borderSoft} thumbTintColor={colors.accentAmber} />
-        <Text style={styles.backgroundHint}>Nhạc gợi ý phát trực tuyến; tệp bạn tải lên phát từ thiết bị.</Text>
+        <Text style={styles.backgroundHint}>{userId
+          ? 'Tệp nhạc tối đa 50 MB được đồng bộ riêng vào tài khoản. Nhạc từ thiết bị khác cần mạng để phát.'
+          : 'Nhạc tải lên được lưu trên thiết bị. Đăng nhập để đồng bộ nhạc giữa các thiết bị.'}</Text>
       </View>
     </View>
   );

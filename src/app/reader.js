@@ -2,9 +2,11 @@ import React from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
 import ReaderScreen from '../screens/ReaderScreen';
 import sampleBooks from '../data/sampleBooks';
+import { useAccount } from '../services/bookhavenAuth';
 
 export default function ReaderRoute() {
   const params = useLocalSearchParams();
+  const userId = useAccount((state) => state.session?.user.id);
   const bookId = String(params.bookId || '');
   const normalizedTitle = String(params.title || '')
     .trim()
@@ -28,7 +30,7 @@ export default function ReaderRoute() {
 
   return (
     <ReaderScreen
-      key={`${book.id}:${params.chapterIndex ?? ''}`}
+      key={`${userId ?? 'guest'}:${book.id}:${params.chapterIndex ?? ''}`}
       book={book}
       autoPlayAudio={params.autoPlayAudio === 'true'}
       initialChapterIndex={Number(params.chapterIndex)}

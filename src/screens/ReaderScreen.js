@@ -10,11 +10,13 @@ import {
   Animated,
   Platform,
   Pressable,
+  AppState,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Link, router } from 'expo-router';
 import { Image } from 'expo-image';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useAccount } from '../services/bookhavenAuth';
+import { startReadingHistory } from '../services/readingHistory';
 import {
   useAudioPlayer,
   useAudioPlayerStatus,
@@ -33,6 +35,7 @@ import ReaderSettingsModal from '../components/ReaderSettingsModal';
 const EMPTY_CHAPTERS = [];
 
 export default function ReaderScreen({ book, autoPlayAudio = false, initialChapterIndex, onBack }) {
+  const userId = useAccount((state) => state.session?.user.id);
   const { colors: appColors, mode } = useAppTheme();
 
   const chapters = book.chapters || EMPTY_CHAPTERS;
@@ -103,15 +106,29 @@ export default function ReaderScreen({ book, autoPlayAudio = false, initialChapt
   }, [audioPlayIntent, playerStatus?.playing]);
 
   useEffect(() => {
-    const startedAt = Date.now();
-    return () => {
-      const elapsedSeconds = Math.max(0, Math.floor((Date.now() - startedAt) / 1000));
-      AsyncStorage.getItem('@bookhaven_reading_time').then((saved) => {
-        const total = Number(saved || 0) + elapsedSeconds;
-        return AsyncStorage.setItem('@bookhaven_reading_time', String(total));
-      }).catch(() => {});
+    const record = startReadingHistory(userId, book.id);
+    let elapsed = 0;
+    let startedAt = Date.now();
+    const save = () => {
+      const duration = elapsed + (startedAt === null ? 0 : Date.now() - startedAt);
+      record(Math.max(0, Math.floor(duration / 1000))).catch(() => {});
     };
-  }, [book.id]);
+    save();
+    const timer = setInterval(save, 30000);
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') startedAt ??= Date.now();
+      else if (startedAt !== null) {
+        elapsed += Date.now() - startedAt;
+        startedAt = null;
+        save();
+      }
+    });
+    return () => {
+      clearInterval(timer);
+      subscription.remove();
+      save();
+    };
+  }, [book.id, userId]);
 
   const toggleAudioPlayback = useCallback(async () => {
     if (!audioUri) return;
@@ -485,7 +502,7 @@ export default function ReaderScreen({ book, autoPlayAudio = false, initialChapt
                 style={styles.tocItem}
                 accessibilityRole="button"
                 onPress={() => {
-                  goToChapter(bookmark.chapterIndex, bookmark.offset);
+                  goToChapter(bookmark.chapterIndex, bookmark.offset, bookmark.ratio);
                   setTocVisible(false);
                 }}
               >

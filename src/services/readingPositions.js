@@ -1,9 +1,31 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { importPosition, readPosition } from './readingDatabase';
+import { importPosition, readPosition, writeBookmark as saveLocalBookmark, writeProgress as saveLocalProgress } from './readingDatabase';
+import { accountKey } from './bookhavenAuth';
+import { loadLocalReaderItem, loadReaderItems, saveReaderItem } from './readerSync';
 
-export { writeBookmark, writeProgress } from './readingDatabase';
+export async function writeProgress(bookId, chapterIndex, offset, userId, ratio) {
+  if (userId) await saveReaderItem(userId, 'progress:' + bookId, { chapter_index: chapterIndex, scroll_offset: offset, scroll_ratio: ratio });
+  await saveLocalProgress(accountKey(userId, bookId), chapterIndex, offset);
+}
 
-export async function loadReadingPosition(bookId) {
+export async function writeBookmark(bookId, chapterIndex, offset, userId, ratio) {
+  if (userId) await saveReaderItem(userId, 'bookmark:' + bookId, { bookmark_chapter_index: chapterIndex, bookmark_scroll_offset: offset, bookmark_scroll_ratio: ratio });
+  await saveLocalBookmark(accountKey(userId, bookId), chapterIndex, offset);
+}
+
+export async function loadReadingPosition(bookId, userId) {
+  if (userId) {
+    const progressKey = 'progress:' + bookId;
+    const bookmarkKey = 'bookmark:' + bookId;
+    const [local] = await Promise.all([
+      readPosition(accountKey(userId, bookId)),
+      loadReaderItems(userId, [progressKey, bookmarkKey]),
+    ]);
+    const [progress, bookmark] = await Promise.all([
+      loadLocalReaderItem(userId, progressKey), loadLocalReaderItem(userId, bookmarkKey),
+    ]);
+    return { ...local, ...progress?.payload, ...bookmark?.payload };
+  }
   const position = await readPosition(bookId);
   if (position) return position;
 

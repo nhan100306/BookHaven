@@ -1,12 +1,19 @@
 import React, { createContext, useCallback, useContext, useEffect, useEffectEvent, useRef, useState } from 'react';
 import * as DocumentPicker from 'expo-document-picker';
 import { useAudioPlayer } from 'expo-audio';
+import { addNetworkStateListener } from 'expo-network';
+import { AppState } from 'react-native';
 import readingMusic from '../data/readingMusic';
-import { listLocalTracks, removeLocalTrack, saveLocalTracks } from '../services/localTracks';
+import { listLocalTracks } from '../services/localTracks';
+import { useAccount } from '../services/bookhavenAuth';
+import {
+  addPersonalFiles, deletePersonalTrack, getPrivateTrackUrl, listPersonalTracks, syncPersonalTracks,
+} from '../services/accountMusic';
 import { preparePlaybackAudioSession } from '../services/playbackAudioSession';
 
 const MusicContext = createContext(null);
 const MusicInterruptionContext = createContext(null);
+const SYNC_ERROR = 'Chưa đồng bộ được nhạc. Tệp đã lưu trên thiết bị sẽ được thử lại khi có kết nối.';
 
 function pickRandomTrack(personalTracks, currentTrackId) {
   const candidates = [...readingMusic, ...personalTracks].filter((track) => track.id !== currentTrackId);
@@ -23,7 +30,9 @@ function replaceSource(player, uri, volume, loop) {
 
 export function PersonalMusicProvider({ children }) {
   const player = useAudioPlayer(null);
-  const [personalTracks, setPersonalTracks] = useState([]);
+  const userId = useAccount((state) => state.session?.user.id);
+  const [library, setLibrary] = useState({ owner: undefined, tracks: [] });
+  const [guestTracksAvailable, setGuestTracksAvailable] = useState(false);
   const [libraryMessage, setLibraryMessage] = useState('');
   const [importing, setImporting] = useState(false);
   const [audioPlayIntent, setAudioPlayIntent] = useState(null);
@@ -37,23 +46,33 @@ export function PersonalMusicProvider({ children }) {
   const shuffleAllowed = useRef(false);
   const interruptions = useRef(0);
   const resumeTrack = useRef(null);
-  const libraryRevision = useRef(0);
+  const visible = library.owner === userId;
+  const personalTracks = visible ? library.tracks : [];
 
   const updateIntent = useCallback((value) => {
     intent.current = value;
     setAudioPlayIntent(value);
   }, []);
 
-  useEffect(() => {
-    let mounted = true;
-    const revision = libraryRevision.current;
-    listLocalTracks().then((tracks) => {
-      if (mounted && revision === libraryRevision.current) setPersonalTracks(tracks);
-    }).catch(() => {
-      if (mounted && revision === libraryRevision.current) setLibraryMessage('Không mở được danh sách nhạc đã lưu.');
-    });
-    return () => { mounted = false; };
-  }, []);
+  const refreshLibrary = useCallback(async () => {
+    const current = () => useAccount.getState().session?.user.id === userId;
+    try {
+      const tracks = await listPersonalTracks(userId);
+      if (!current()) return;
+      setLibrary({ owner: userId, tracks });
+      if (!userId) return;
+      await syncPersonalTracks(userId);
+      const updated = await listPersonalTracks(userId);
+      if (current()) {
+        setLibrary({ owner: userId, tracks: updated });
+        setLibraryMessage((message) => message === SYNC_ERROR ? '' : message);
+      }
+    } catch {
+      if (current()) setLibraryMessage(userId
+        ? SYNC_ERROR
+        : 'Không mở được danh sách nhạc đã lưu.');
+    }
+  }, [userId]);
 
   useEffect(() => {
     // AudioPlayer exposes mutable playback properties.
@@ -76,6 +95,35 @@ export function PersonalMusicProvider({ children }) {
     updateIntent(player.playing ? false : null);
     player.pause();
   }, [player, updateIntent]);
+
+  useEffect(() => useAccount.subscribe((next, previous) => {
+    if (next.session?.user.id === previous.session?.user.id) return;
+    pause();
+    if (selected.current) player.replace(null);
+    selected.current = null;
+    resumeTrack.current = null;
+    setActiveTrack(null);
+    setImporting(false);
+    setLibraryMessage('');
+    setGuestTracksAvailable(false);
+  }), [pause, player]);
+
+  useEffect(() => {
+    let live = true;
+    queueMicrotask(() => { if (live) refreshLibrary(); });
+    if (userId) {
+      listLocalTracks().then((tracks) => {
+        if (live) setGuestTracksAvailable(tracks.length > 0);
+      }).catch(() => {});
+    }
+    const network = userId ? addNetworkStateListener(({ isConnected }) => { if (isConnected) refreshLibrary(); }) : null;
+    const app = userId ? AppState.addEventListener('change', (state) => { if (state === 'active') refreshLibrary(); }) : null;
+    return () => {
+      live = false;
+      network?.remove();
+      app?.remove();
+    };
+  }, [refreshLibrary, userId]);
 
   const play = useCallback(async () => {
     if (interruptions.current) return;
@@ -115,11 +163,23 @@ export function PersonalMusicProvider({ children }) {
     };
   }, [pause, play, player, updateIntent]);
 
-  const chooseTrack = (track, loop = loopEnabled) => {
+  const chooseTrack = async (track, loop = loopEnabled) => {
     if (interruptions.current) return;
-    command.current += 1;
+    const request = ++command.current;
     shuffleAllowed.current = false;
-    const next = { ...track, uri: track.file ? URL.createObjectURL(track.file) : track.uri };
+    let uri = track.uri;
+    if (!track.file && !uri && track.cloudName && userId) {
+      try {
+        uri = await getPrivateTrackUrl(userId, track.cloudName);
+      } catch {
+        if (request === command.current && useAccount.getState().session?.user.id === userId) {
+          setLibraryMessage('Cần kết nối mạng để phát bản nhạc này.');
+        }
+        return;
+      }
+    }
+    if (request !== command.current || interruptions.current || useAccount.getState().session?.user.id !== userId) return;
+    const next = { ...track, uri: track.file ? URL.createObjectURL(track.file) : uri };
     selected.current = next;
     setActiveTrack(next);
     replaceSource(player, next.uri, volume, loop);
@@ -137,20 +197,28 @@ export function PersonalMusicProvider({ children }) {
     return () => subscription.remove();
   }, [player]);
 
-  const addPersonalTracks = async () => {
+  const importTracks = async (getAssets) => {
+    const current = () => useAccount.getState().session?.user.id === userId;
     setLibraryMessage('');
     setImporting(true);
     try {
-      const result = await DocumentPicker.getDocumentAsync({ type: 'audio/*', multiple: true, copyToCacheDirectory: true, base64: false });
-      if (result.canceled || !result.assets?.length) return;
-      libraryRevision.current += 1;
-      setPersonalTracks(await saveLocalTracks(result.assets));
+      const assets = await getAssets();
+      if (!assets?.length || !current()) return;
+      await addPersonalFiles(assets, userId);
+      if (current()) refreshLibrary();
     } catch {
-      setLibraryMessage('Không lưu được tệp nhạc. Hãy thử chọn lại.');
+      if (current()) setLibraryMessage('Không lưu được tệp nhạc. Hãy thử chọn lại.');
     } finally {
-      setImporting(false);
+      if (current()) setImporting(false);
     }
   };
+
+  const addPersonalTracks = () => importTracks(async () => {
+    const result = await DocumentPicker.getDocumentAsync({ type: 'audio/*', multiple: true, copyToCacheDirectory: true, base64: false });
+    return result.canceled ? [] : result.assets;
+  });
+
+  const copyGuestTracks = () => importTracks(() => listLocalTracks());
 
   const removeTrack = async (track) => {
     if (selected.current?.id === track.id) {
@@ -160,10 +228,10 @@ export function PersonalMusicProvider({ children }) {
       setActiveTrack(null);
     }
     try {
-      libraryRevision.current += 1;
-      setPersonalTracks(await removeLocalTrack(track.id));
+      await deletePersonalTrack(track, userId);
+      refreshLibrary();
     } catch {
-      setLibraryMessage('Không xóa được tệp khỏi danh sách nhạc.');
+      if (useAccount.getState().session?.user.id === userId) setLibraryMessage('Không xóa được tệp khỏi danh sách nhạc.');
     }
   };
 
@@ -172,6 +240,10 @@ export function PersonalMusicProvider({ children }) {
     if (!track || interruptions.current) return;
     if (intent.current ?? player.playing) pause();
     else {
+      if (hasError && track.cloudName && !track.file && track.id.startsWith('cloud:')) {
+        chooseTrack({ ...track, uri: undefined });
+        return;
+      }
       if (hasError) replaceSource(player, track.uri, volume, loopEnabled);
       play().catch(() => updateIntent(null));
     }
@@ -195,8 +267,9 @@ export function PersonalMusicProvider({ children }) {
     chooseTrack(nextTrack, false);
   };
 
-  const value = { player, activeTrack, personalTracks, audioPlayIntent, volume, setVolume, loopEnabled, shuffleEnabled,
-    libraryMessage, importing, addPersonalTracks, removeTrack, chooseTrack, togglePlayback, toggleLoop, toggleShuffle };
+  const value = { player, activeTrack: visible ? activeTrack : null, personalTracks, audioPlayIntent, volume, setVolume, loopEnabled, shuffleEnabled,
+    libraryMessage, importing, addPersonalTracks, removeTrack, chooseTrack, togglePlayback, toggleLoop, toggleShuffle,
+    userId, guestTracksAvailable, copyGuestTracks, refreshLibrary };
 
   return (
     <MusicInterruptionContext.Provider value={suspendMusic}>
