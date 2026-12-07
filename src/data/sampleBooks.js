@@ -7,6 +7,8 @@ import gioLanhDauMua from './gio-lanh-dau-mua.json';
 import timeMachine from './time-machine.json';
 import conChimGuide from './con-chim-guide';
 import comicBooks from './comicBooks';
+import doraemonVolume27 from './doraemonVolume27';
+import shinVolume1 from './shinVolume1';
 import bookSummaries from './bookSummaries';
 
 const sampleBooks = [
@@ -104,6 +106,8 @@ const sampleBooks = [
   ],
   ...bookSummaries,
   ...comicBooks,
+  doraemonVolume27,
+  shinVolume1,
 ];
 
 export const bookCategories = [

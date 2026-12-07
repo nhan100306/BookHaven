@@ -7,7 +7,7 @@ const summaries = [
     category: 'Kỳ ảo',
     description: 'Harry tìm được bạn bè ở Hogwarts và phát hiện có người đang săn lùng một báu vật trong trường.',
     isbn: '9780590353427',
-    coverId: 15154719,
+    cover_image: require('../../assets/covers/harry-potter-1-open-library.jpg'),
     color: '#796043',
     pages: [
       ['Những bức thư không chịu biến mất', `Harry lớn lên trong nhà dì dượng, nơi cậu luôn bị đối xử như người thừa. Cậu chỉ biết cha mẹ qua lời kể thiếu thiện chí của người lớn. Cuộc sống ấy đổi hướng khi thư nhập học mang tên Harry liên tục xuất hiện, bất chấp mọi cách ngăn chặn của gia đình. Hagrid tìm đến và kể cho cậu về Hogwarts, về cha mẹ cậu và về Voldemort, kẻ đã sát hại họ. Harry phát hiện mình thuộc về một thế giới mà trước đó cậu thậm chí không biết là có thật.
@@ -74,7 +74,7 @@ Cậu vẫn phải trở lại nhà dì dượng trong kỳ nghỉ. Việc mái 
     category: 'Viễn tưởng',
     description: 'Katniss tình nguyện thay em gái và tìm cách giành lại quyền lựa chọn trong một cuộc thi bị dàn dựng.',
     isbn: '9780439023481',
-    coverId: 15261616,
+    cover_image: require('../../assets/covers/the-hunger-games-open-library.jpg'),
     color: '#774D32',
     pages: [
       ['Lá thăm gọi tên Prim', `Katniss Everdeen sống ở Quận 12 của Panem, nơi cô phải tìm thức ăn để nuôi mẹ và em gái. Mỗi năm, chính quyền Capitol bắt các quận cử hai người trẻ vào một cuộc thi sinh tử được truyền hình. Khi Prim bất ngờ bị chọn, Katniss tình nguyện thay em. Người còn lại của Quận 12 là Peeta, cậu bé từng giúp Katniss lúc gia đình cô thiếu ăn. Hai người rời nhà với một món nợ tình cảm mà luật cuộc thi buộc họ phải gạt sang bên.
@@ -141,7 +141,7 @@ Cuốn truyện khép lại trong khoảng cách giữa sự công nhận bên n
     category: 'Phiêu lưu',
     description: 'Một bản án oan đưa Stanley đến lòng hồ cạn, nơi những cái hố nối bí mật của hai gia đình qua nhiều thế hệ.',
     isbn: '9780440414803',
-    coverId: 282382,
+    cover_image: require('../../assets/covers/holes-open-library.jpg'),
     color: '#8A522E',
     pages: [
       ['Bản án từ một đôi giày', `Stanley Yelnats bị buộc tội lấy trộm một đôi giày của vận động viên nổi tiếng, dù cậu chỉ tình cờ nhặt được chúng. Cậu đến Trại Hồ Xanh, một nơi khô hạn nơi các cậu bé phải đào hố mỗi ngày. Gia đình Stanley vốn thường đem chuyện một lời nguyền ra giải thích những lần gặp vận rủi. Ở trại, lời nguyền có vẻ là cách dễ nhất để hiểu tình cảnh của cậu, cho đến khi Stanley nhận thấy người quản trại đặc biệt quan tâm đến những món đồ được đào lên.
@@ -208,7 +208,7 @@ Trại Hồ Xanh không còn có thể vận hành như trước sau khi bí m�
     category: 'Trưởng thành',
     description: 'Auggie đến trường lần đầu và tìm được những người bạn chịu nhìn xa hơn ấn tượng ban đầu.',
     isbn: '9780375869020',
-    coverId: 7083354,
+    cover_image: require('../../assets/covers/wonder-open-library.jpg'),
     color: '#347981',
     pages: [
       ['Ngày đầu ở Beecher Prep', `August Pullman, thường được gọi là Auggie, từng học ở nhà vì trải qua nhiều ca phẫu thuật liên quan đến khác biệt trên khuôn mặt. Khi vào lớp năm, cậu đến Beecher Prep và phải làm quen với lớp học đông người. Cậu thích những thứ nhiều bạn cùng tuổi cũng thích, nhưng đã quen với việc người lạ chú ý đến mình theo cách cậu không mong muốn. Mục tiêu của Auggie ngày đầu khá giản dị: tìm đúng lớp, ăn trưa và đi hết một ngày mà không phải giải thích mình với mọi người.
@@ -275,7 +275,7 @@ Với Auggie, thay đổi quan trọng nhất có thể thấy ở cuộc sống
     category: 'Kỳ ảo',
     description: 'Một cánh cửa đưa Coraline đến căn nhà giống hệt nhà mình, nơi những lời chiều chuộng che giấu một cái bẫy.',
     isbn: '9780380807345',
-    coverId: 11206247,
+    cover_image: require('../../assets/covers/coraline-open-library.jpg'),
     color: '#4B536F',
     pages: [
       ['Cánh cửa trong căn nhà mới', `Coraline vừa chuyển đến một căn nhà chia thành nhiều căn hộ. Cha mẹ bận làm việc, hàng xóm thì kỳ quặc theo những cách riêng. Trong lúc khám phá, cô tìm được một cánh cửa mà lúc đầu mở ra chỉ thấy tường gạch. Khi thử lại, Coraline nhìn thấy một hành lang dẫn sang căn nhà trông giống chỗ cô ở. Bên kia có những người tự nhận là cha mẹ cô. Họ có thời gian chơi cùng cô, biết làm món cô thích và có đôi mắt bằng cúc áo.
@@ -342,7 +342,7 @@ Câu chuyện mở và khép lại bằng các địa điểm Coraline tự mìn
     category: 'Viễn tưởng',
     description: 'Jonas tiếp nhận ký ức bị xóa khỏi cộng đồng và phát hiện những gì mọi người đã đánh đổi để sống an toàn.',
     isbn: '9780544336261',
-    coverId: 8352502,
+    cover_image: require('../../assets/covers/the-giver-open-library.jpg'),
     color: '#6F7376',
     pages: [
       ['Cuộc sống đã được sắp đặt', `Jonas lớn lên trong một cộng đồng nơi các nhu cầu hằng ngày được tổ chức chu đáo. Gia đình được sắp xếp, công việc do hội đồng quyết định, và mọi người học cách giải thích cảm xúc theo quy tắc chung. Cậu sắp dự lễ phân công dành cho các bạn cùng tuổi. Jonas mong biết mình sẽ làm việc gì, nhưng tên cậu ban đầu bị bỏ qua. Cuối buổi lễ, cậu được chọn làm người tiếp nhận ký ức. Nhiệm vụ đặc biệt đó đưa cậu ra khỏi nếp sống mà cậu tưởng mình đã hiểu.
@@ -403,9 +403,8 @@ Phần kết cũng không cho thấy ngay cộng đồng phía sau đã phản �
   },
 ];
 
-export default summaries.map(({ isbn, coverId, color, pages, ...book }) => ({
+export default summaries.map(({ isbn, color, pages, ...book }) => ({
   ...book,
-  cover_url: `https://covers.openlibrary.org/b/id/${coverId}-L.jpg?default=false`,
   cover_source: `https://openlibrary.org/isbn/${isbn}`,
   total_pages: pages.length,
   content_kind: 'summary',

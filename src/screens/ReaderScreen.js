@@ -158,6 +158,7 @@ export default function ReaderScreen({ book, autoPlayAudio = false, initialChapt
 
   const isBookInfoOnly = book.content_kind === 'book_info';
   const isComic = book.content_kind === 'comic';
+  const imageOnly = isComic && book.image_only;
   const isSummary = book.content_kind === 'summary';
   const isPageBased = isComic || isSummary;
   const sectionLabel = isPageBased ? 'Trang' : 'Chương';
@@ -253,26 +254,28 @@ export default function ReaderScreen({ book, autoPlayAudio = false, initialChapt
           contentContainerStyle={[styles.scrollContent, webReadingColumn]}
           showsVerticalScrollIndicator={false}
         >
-          <Text style={styles.partLabel}>
-            {currentChapter?.part_label || 'PHẦN MỘT'}
-          </Text>
-
-          <Text style={[styles.chapterTitle, { color: activeTheme.text }]}>
-            {currentChapter?.title}
-          </Text>
-
-          <View style={styles.chapterDivider} />
+          {!imageOnly && (
+            <>
+              <Text style={styles.partLabel}>
+                {currentChapter?.part_label || 'PHẦN MỘT'}
+              </Text>
+              <Text style={[styles.chapterTitle, { color: activeTheme.text }]}>
+                {currentChapter?.title}
+              </Text>
+              <View style={styles.chapterDivider} />
+            </>
+          )}
 
           {isComic && currentChapter?.comicImage && (
             <Image
               source={currentChapter.comicImage}
-              style={styles.comicImage}
+              style={[styles.comicImage, imageOnly && { maxWidth: 720, aspectRatio: currentChapter.comicAspectRatio }]}
               contentFit="contain"
               alt={currentChapter.title}
             />
           )}
 
-          <Text
+          {!imageOnly && <Text
             style={[
               styles.bodyText,
               {
@@ -283,7 +286,7 @@ export default function ReaderScreen({ book, autoPlayAudio = false, initialChapt
             ]}
           >
             {chapterText(book, currentChapter)}
-          </Text>
+          </Text>}
 
           {isSummary && currentChapterIndex === 0 && (
             <Link href={book.cover_source} style={[styles.contentNote, { color: activeTheme.subText }]}>
@@ -408,7 +411,7 @@ export default function ReaderScreen({ book, autoPlayAudio = false, initialChapt
             </Text>
           </TouchableOpacity>
 
-          <TouchableOpacity
+          {!imageOnly && <TouchableOpacity
             style={styles.toolItem}
             onPress={() => {
               if (audioUri) {
@@ -437,7 +440,7 @@ export default function ReaderScreen({ book, autoPlayAudio = false, initialChapt
             >
               Nghe
             </Text>
-          </TouchableOpacity>
+          </TouchableOpacity>}
         </View>
       </View>
 
