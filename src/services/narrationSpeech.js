@@ -3,15 +3,43 @@ import * as Speech from 'expo-speech';
 import { preparePlaybackAudioSession } from './playbackAudioSession';
 import { pickNarrationVoice, voicesForNarrationChoice } from '../utils/bookNarration';
 
-export const stopSpeech = Speech.stop;
-export const prefetchSpeech = null;
+let activeMale;
+
+export function stopSpeech() {
+  if (!activeMale) return Speech.stop();
+  activeMale.stopped = true;
+  activeMale.queue.clear();
+  activeMale.cancel?.();
+  activeMale = undefined;
+}
+
+export function prefetchSpeech(passages, session, rate) {
+  if (!session.backend || session.stopped) return;
+  for (const { start, passage, prosody } of passages) {
+    if (!session.queue.has(start)) {
+      const work = session.backend.bufferMaleVoice(session, passage, rate * (prosody?.pace ?? 1));
+      session.queue.set(start, work.catch(() => null));
+    }
+  }
+}
 
 export async function prepareSpeech(language, choice) {
   const ios = Platform.OS === 'ios';
+  const vietnameseMale = language.startsWith('vi') && choice === 'male';
+  if (vietnameseMale) {
+    const backend = await import('./vietnameseMaleVoice.native').catch(() => null);
+    if (backend) {
+      await preparePlaybackAudioSession();
+      return { backend, queue: new Map(), stopped: false, cancel: null };
+    }
+  }
   const voices = await Speech.getAvailableVoicesAsync();
   const pick = (available) => pickNarrationVoice(available.filter(({ quality }) => quality === Speech.VoiceQuality.Enhanced), language)
     || pickNarrationVoice(available, language);
   const preferred = pick(voicesForNarrationChoice(voices, choice));
+  if (vietnameseMale && !preferred) {
+    return { unavailableMessage: 'Thiết bị chưa có giọng nam tiếng Việt phù hợp. Bản cài riêng BookHaven hỗ trợ giọng Nam Tự Tin.' };
+  }
   if (ios && (choice === 'male' || choice === 'female') && !preferred) {
     const gender = choice === 'male' ? 'nam' : 'nữ';
     const label = language.startsWith('vi') ? 'tiếng Việt' : 'tiếng Anh';
@@ -30,12 +58,22 @@ export async function prepareSpeech(language, choice) {
   };
 }
 
-export function speak(text, { voice, pitch }, rate, { onStart, onBoundary, onDone, onStopped, onError }) {
+export function speak(text, session, rate, callbacks) {
+  if (session.backend) {
+    activeMale = session;
+    const { start, following, baseRate } = callbacks;
+    const audio = session.queue.get(start) ?? session.backend.bufferMaleVoice(session, text, rate);
+    session.queue.delete(start);
+    prefetchSpeech(following, session, baseRate);
+    return session.backend.playMaleVoice(audio, session, callbacks);
+  }
+  const { voice, pitch } = session;
+  const { prosody, onStart, onBoundary, onDone, onStopped, onError } = callbacks;
   Speech.speak(text, {
     voice: voice.identifier,
     language: Platform.OS === 'android' ? voice.language.split(/[-_]/)[0] : voice.language,
     useApplicationAudioSession: true,
-    pitch,
+    pitch: pitch * (prosody?.pitch ?? 1),
     rate,
     onStart,
     onBoundary,

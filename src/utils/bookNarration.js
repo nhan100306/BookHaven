@@ -47,25 +47,71 @@ export function voicesForNarrationChoice(voices, choice) {
   });
 }
 
-export function prepareNarration(text = '') {
-  return { text, offsets: Array.from(text.matchAll(/\S{1,120}/gu), (match) => match.index) };
+export function prepareNarration(text = '', style) {
+  const offsets = Array.from(text.matchAll(/\S{1,120}/gu), (match) => match.index);
+  if (style !== 'verse') return { text, offsets, style };
+
+  const lineEnds = new Map();
+  let linesInPair = 0;
+  for (let word = 1; word < offsets.length; word += 1) {
+    const gap = text.slice(offsets[word - 1], offsets[word]);
+    if (!/\r?\n/u.test(gap)) continue;
+    linesInPair += 1;
+    // The poetry files already use a blank line as the regular line separator.
+    const stanzaEnd = /\n(?:[^\S\n]*\n){2}/u.test(gap);
+    const pairEnd = linesInPair === 2 || stanzaEnd;
+    lineEnds.set(word, stanzaEnd ? 'stanza' : pairEnd ? 'pair' : 'line');
+    if (pairEnd) linesInPair = 0;
+  }
+  return { text, offsets, style, lineEnds };
 }
 
-export function narrationChunk({ text, offsets }, firstWord) {
+export function narrationChunk({ text, offsets, style, lineEnds }, firstWord) {
   const start = offsets[firstWord];
   let nextWord = firstWord + 1;
   let sentenceBreak;
+  let phraseBreak;
   while (nextWord < offsets.length && offsets[nextWord] - start < 230) {
     const end = offsets[nextWord];
-    if (end - start >= 95 && /[.!?…][”’"')\]]*\s+$/u.test(text.slice(offsets[nextWord - 1], end))) {
+    const ending = text.slice(offsets[nextWord - 1], end);
+    if (style === 'prose' && end - start >= 100 && /[,;:][”’"')\]]*\s+$/u.test(ending)) {
+      phraseBreak = nextWord;
+    }
+    if (lineEnds?.has(nextWord) || (style === 'prose' && (
+      /(?:[!?…。]|\.{2,})[”’"')\]]*\s+$/u.test(ending)
+      || /\p{L}{2,}\.[”’"')\]]*\s+$/u.test(ending)
+      || /\n[^\S\n]*\n/u.test(ending)
+    ))) break;
+    if (!style && end - start >= 95 && /[.!?…][”’"')\]]*\s+$/u.test(ending)) {
       sentenceBreak = nextWord;
     }
     nextWord += 1;
   }
-  if (nextWord < offsets.length && sentenceBreak) nextWord = sentenceBreak;
-  return { start, nextWord, passage: text.slice(start, offsets[nextWord] ?? text.length).trimEnd() };
+  if (nextWord < offsets.length && offsets[nextWord] - start >= 230) {
+    nextWord = phraseBreak ?? sentenceBreak ?? nextWord;
+  }
+  const gap = text.slice(offsets[nextWord - 1], offsets[nextWord] ?? text.length);
+  const passage = text.slice(start, offsets[nextWord] ?? text.length).trimEnd();
+  const prosody = style ? narrationProsody(passage, style, lineEnds?.get(nextWord), /\n[^\S\n]*\n/u.test(gap)) : undefined;
+  return { start, nextWord, passage, prosody };
 }
 
+function narrationProsody(passage, style, lineEnd, paragraphEnd) {
+  const ending = passage.replace(/[”’"')\]]+$/u, '');
+  const question = ending.endsWith('?');
+  const exclamation = ending.endsWith('!');
+  const trailing = /(?:…|\.{2,})$/u.test(ending);
+  const sentenceEnd = /[.!?…]$/u.test(ending);
+  const dialogue = /^[“"«—–-]/u.test(passage);
+  const verse = style === 'verse';
+  const pitch = question ? 1.055 : exclamation ? 1.045 : trailing ? 0.975
+    : lineEnd === 'line' ? 1.025 : verse ? 0.985 : dialogue ? 1.025 : 1;
+  const pace = verse ? (lineEnd === 'line' ? 0.97 : 0.91)
+    : trailing ? 0.89 : exclamation ? 1.04 : question ? 0.96 : 1;
+  const versePause = { line: 130, pair: 315, stanza: 440 };
+  const pauseMs = versePause[lineEnd] ?? (paragraphEnd ? 390 : trailing ? 320 : sentenceEnd ? 180 : /[,;:]$/u.test(ending) ? 90 : 32);
+  return { pitch, pace, pauseMs };
+}
 export function transcriptLines({ text, offsets }) {
   const lines = [];
   for (let first = 0; first < offsets.length;) {

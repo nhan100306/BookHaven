@@ -2,10 +2,11 @@ import createPhonemizer from './vendor/piper-phonemize.js';
 import { env, InferenceSession, Tensor } from './vendor/ort.wasm.min.js';
 
 const MODEL_ROOT = 'https://huggingface.co/rhasspy/piper-voices/resolve/a6a610ca99eea18a5730d7db5b46ad129b80d5ac/';
+const VIETNAMESE_MALE = 'https://huggingface.co/congchualong/piper-voices/resolve/f792c6a4e0d8c628a109d7b0b54cc4c8ec1726d2/namtutin.onnx';
 const MODELS = {
   vi: {
     female: { path: 'vi/vi_VN/vais1000/medium/vi_VN-vais1000-medium.onnx' },
-    male: { path: 'vi/vi_VN/vivos/x_low/vi_VN-vivos-x_low.onnx', speaker: 'VIVOSSPK09' },
+    male: { path: VIETNAMESE_MALE },
   },
   en: {
     female: { path: 'en/en_US/lessac/medium/en_US-lessac-medium.onnx' },
@@ -59,7 +60,7 @@ function getPhonemizer() {
   phonemizer ??= createPhonemizer({
     locateFile: (file) => new URL(file, vendor).href,
     print(line) {
-      phonemes = JSON.parse(line).phonemes;
+      for (const phoneme of JSON.parse(line).phonemes ?? []) phonemes.push(phoneme);
     },
   }).catch((error) => {
     phonemizer = undefined;
@@ -72,9 +73,9 @@ export async function renderNaturalSpeech(text, locale, rate, choice) {
   const model = MODELS[locale]?.[choice === 'male' ? 'male' : 'female'];
   if (!model) throw new Error('Narration language unavailable');
   const [{ config, session }, engine] = await Promise.all([getVoice(model.path), getPhonemizer()]);
-  phonemes = undefined;
-  engine.callMain(['-l', config.espeak.voice, '--input', JSON.stringify([{ text }]), '--espeak_data', '/espeak-ng-data']);
-  if (!phonemes?.length) throw new Error('Narration could not be pronounced');
+  phonemes = [];
+  engine.callMain(['-l', config.espeak.voice, '--input', JSON.stringify([{ text: text.normalize('NFC') }]), '--espeak_data', '/espeak-ng-data']);
+  if (!phonemes.length) throw new Error('Narration could not be pronounced');
   const map = config.phoneme_id_map;
   const pad = map._;
   // Piper models can assign different IDs to the same phoneme.

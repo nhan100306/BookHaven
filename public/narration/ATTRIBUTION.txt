@@ -5,10 +5,9 @@ using the VAIS-1000 Vietnamese Speech Synthesis Corpus (CC BY 4.0).
 https://huggingface.co/rhasspy/piper-voices/tree/main/vi/vi_VN/vais1000/medium
 https://creativecommons.org/licenses/by/4.0/
 
-The Vietnamese male voice uses the Piper VIVOS x_low model, speaker VIVOSSPK09.
-The upstream VIVOS corpus is licensed CC BY-NC-SA 4.0.
-https://huggingface.co/rhasspy/piper-voices/tree/main/vi/vi_VN/vivos/x_low
-https://creativecommons.org/licenses/by-nc-sa/4.0/
+The Vietnamese male voice uses Nam Tự Tin from the Piper voice collection
+published by congchualong on Hugging Face under Apache-2.0.
+https://huggingface.co/congchualong/piper-voices/tree/f792c6a4e0d8c628a109d7b0b54cc4c8ec1726d2
 
 The English voice uses the Piper Lessac medium model. The model card links
 to the original Lessac Blizzard 2013 dataset and its license.

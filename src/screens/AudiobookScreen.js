@@ -46,6 +46,10 @@ export default function AudiobookScreen({ book, initialChapterIndex }) {
   const command = useRef(0);
   const autoplayRecording = useRef(false);
   const current = chapters[index];
+  const language = narrationLanguage(book);
+  const narrationStyle = language.startsWith('vi')
+    ? (book.category === 'Truyện thơ' || book.category === 'Khúc ngâm' ? 'verse' : 'prose')
+    : undefined;
   const sectionName = book.content_kind === 'summary' || book.content_kind === 'comic' ? 'Trang' : 'Chương';
   const recordingSource = chapterRecording(current);
   const recorded = Boolean(recordingSource);
@@ -53,10 +57,10 @@ export default function AudiobookScreen({ book, initialChapterIndex }) {
   const status = useAudioPlayerStatus(recording);
   const recordingRef = useRef(recording);
   const handledFinish = useRef(false);
-  const narration = useMemo(() => prepareNarration(chapterText(book, current)), [book, current]);
+  const narration = useMemo(() => prepareNarration(chapterText(book, current), narrationStyle), [book, current, narrationStyle]);
   const {
     play, pause: pauseSpeech, seek, position, spokenWord, playing: speechPlaying, loading: speechLoading, error, getResumeWord,
-  } = useBookNarration(narrationLanguage(book));
+  } = useBookNarration(language);
   const totalWords = narration.offsets.length;
   const duration = recorded ? status.duration || 0 : totalWords * SECONDS_PER_WORD;
   const elapsed = recorded ? status.currentTime || 0 : position * SECONDS_PER_WORD;
@@ -119,7 +123,7 @@ export default function AudiobookScreen({ book, initialChapterIndex }) {
 
   const playChapter = (chapterIndex, word, speed, voice = voiceChoice) => {
     const chapter = chapters[chapterIndex];
-    play(prepareNarration(chapterText(book, chapter)), word, speed, voice, () => {
+    play(chapterIndex === index ? narration : prepareNarration(chapterText(book, chapter), narrationStyle), word, speed, voice, () => {
       const next = chapters[chapterIndex + 1];
       if (!next) return;
       const nextRecording = chapterRecording(next);

@@ -89,7 +89,9 @@ export default function useBookNarration(language) {
           onComplete();
           return;
         }
-        const { start, nextWord, passage } = narrationChunk(narration, firstWord);
+        const chunk = narrationChunk(narration, firstWord);
+        const { start, nextWord, passage, prosody } = chunk;
+        const passageRate = rate * (prosody?.pace ?? 1);
         let reportsWordBoundaries = false;
         current.word = firstWord;
         setPosition(firstWord);
@@ -100,11 +102,14 @@ export default function useBookNarration(language) {
           const following = [];
           for (let ahead = nextWord; prefetchSpeech && ahead < offsets.length && following.length < 2;) {
             const next = narrationChunk(narration, ahead);
-            following.push(next.passage);
+            following.push(next);
             ahead = next.nextWord;
           }
-          speak(passage, voice, rate, {
+          speak(passage, voice, passageRate, {
+            start,
             following,
+            prosody,
+            baseRate: rate,
             onBuffer: () => {
               if (session === current.session) setLoading(true);
             },
@@ -116,12 +121,12 @@ export default function useBookNarration(language) {
               setSpokenWord(firstWord);
               prefetchSpeech?.(following, voice, rate);
               const started = Date.now();
-              const wordsPerSecond = duration > 0 ? (nextWord - firstWord) / duration : rate / SECONDS_PER_WORD;
+              const wordsPerSecond = duration > 0 ? (nextWord - firstWord) / duration : passageRate / SECONDS_PER_WORD;
               current.clock = setInterval(() => {
                 const estimated = firstWord + Math.floor((Date.now() - started) * wordsPerSecond / 1000);
-                setPosition(Math.min(nextWord - 1, Math.max(estimated, current.word)));
                 if (!reportsWordBoundaries) {
                   current.estimatedWord = Math.min(nextWord - 1, estimated);
+                  setPosition(current.estimatedWord);
                   setSpokenWord(current.estimatedWord);
                 }
               }, 250);
@@ -134,6 +139,7 @@ export default function useBookNarration(language) {
                 current.word += 1;
               }
               setSpokenWord(current.word);
+              setPosition(current.word);
             },
             onDone: () => {
               if (session !== current.session) return;
@@ -143,7 +149,11 @@ export default function useBookNarration(language) {
               current.estimatedWord = null;
               setPosition(nextWord);
               setSpokenWord(nextWord - 1);
-              speakNext(nextWord);
+              if (prosody) {
+                current.startTimeout = setTimeout(() => speakNext(nextWord), prosody.pauseMs / Math.sqrt(rate));
+              } else {
+                speakNext(nextWord);
+              }
             },
             onStopped: () => {
               if (session === current.session) pause();

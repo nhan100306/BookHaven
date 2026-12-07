@@ -22,18 +22,21 @@ function loadEngine() {
 async function render({ id, text, language, choice, rate, engine: preferredEngine }) {
   try {
     const locale = language.toLowerCase().split(/[-_]/)[0];
+    const vietnameseMale = locale === 'vi' && choice === 'male';
     const modelKey = `${locale}:${choice === 'male' ? 'male' : 'female'}`;
     if (preferredEngine !== 'basic' && (unavailableUntil.get(modelKey) ?? 0) < Date.now()) {
       try {
         const { renderNaturalSpeech } = await import('./piper.js');
         // Rendering slightly faster lets slower devices keep an audio buffer ahead of playback.
-        const { samples, sampleRate } = await renderNaturalSpeech(text, locale, rate / NATURAL_PLAYBACK_RATE, choice);
-        globalThis.postMessage({ id, samples, sampleRate, speed: NATURAL_PLAYBACK_RATE, engine: 'natural' }, [samples.buffer]);
+        const speed = locale === 'vi' ? 0.95 : NATURAL_PLAYBACK_RATE;
+        const { samples, sampleRate } = await renderNaturalSpeech(text, locale, rate / speed, choice);
+        globalThis.postMessage({ id, samples, sampleRate, speed, engine: 'natural' }, [samples.buffer]);
         return;
       } catch {
         unavailableUntil.set(modelKey, Date.now() + 120000);
       }
     }
+    if (vietnameseMale) throw new Error('Vietnamese male voice unavailable');
     const module = await loadEngine();
     const input = new TextEncoder().encode(`${text}\n`);
     const baseVoice = { vi: 'vi', en: 'en-us' }[locale];

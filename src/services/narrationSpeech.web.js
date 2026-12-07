@@ -60,7 +60,7 @@ function renderWave(text, { language, choice, engine, signal }, rate) {
   });
 }
 
-function shapeAudio(buffer, text) {
+function shapeAudio(buffer, text, prosody) {
   const channel = buffer.getChannelData(0);
   const frequency = buffer.sampleRate;
   const threshold = 0.004;
@@ -72,7 +72,7 @@ function shapeAudio(buffer, text) {
   start = Math.max(0, start - Math.round(frequency * 0.026));
   end = Math.min(channel.length, end + Math.round(frequency * 0.03));
   const sentenceEnd = /[.!?…][”’"')\]]*$/u.test(text);
-  const pause = Math.round(frequency * (sentenceEnd ? 0.16 : 0.045));
+  const pause = prosody ? 0 : Math.round(frequency * (sentenceEnd ? 0.16 : 0.045));
   const shaped = audioContext.createBuffer(buffer.numberOfChannels, end - start + pause, frequency);
   for (let i = 0; i < buffer.numberOfChannels; i += 1) {
     shaped.copyToChannel(buffer.getChannelData(i).subarray(start, end), i);
@@ -80,21 +80,23 @@ function shapeAudio(buffer, text) {
   return shaped;
 }
 
-async function renderBuffer(text, speech, rate) {
+async function renderBuffer(text, speech, rate, prosody) {
   const result = await renderWave(text, speech, rate);
   speech.engine = result.engine;
   if (result.samples) {
     const buffer = audioContext.createBuffer(1, result.samples.length, result.sampleRate);
     buffer.copyToChannel(result.samples, 0);
-    return { buffer: shapeAudio(buffer, text), speed: result.speed };
+    return { buffer: shapeAudio(buffer, text, prosody), speed: result.speed };
   }
-  return { buffer: shapeAudio(await audioContext.decodeAudioData(result.wave), text), speed: 1 };
+  return { buffer: shapeAudio(await audioContext.decodeAudioData(result.wave), text, prosody), speed: 1 };
 }
 
 export function prefetchSpeech(passages, speech, rate) {
   if (speech.voice || speech.signal.aborted) return;
-  for (const text of passages) {
-    if (!speech.queue.has(text)) speech.queue.set(text, renderBuffer(text, speech, rate).catch(() => null));
+  for (const { start, passage, prosody } of passages) {
+    if (!speech.queue.has(start)) {
+      speech.queue.set(start, renderBuffer(passage, speech, rate * (prosody?.pace ?? 1), prosody).catch(() => null));
+    }
   }
 }
 
@@ -102,7 +104,9 @@ export function prepareSpeech(language, choice) {
   const voices = voicesForNarrationChoice(globalThis.speechSynthesis?.getVoices() ?? [], choice);
   const preferredVoices = voices.filter((voice) => /natural|neural|enhanced|premium/i.test(voice.name));
   const match = (available) => pickNarrationVoice(available.map((voice) => ({ language: voice.lang, voice })), language)?.voice;
-  const voice = match(preferredVoices) ?? (language.startsWith('vi') && choice === 'auto' ? undefined : match(voices));
+  const vi = language.startsWith('vi');
+  const voice = vi && choice === 'male' ? undefined
+    : match(preferredVoices) ?? (vi && choice === 'auto' ? undefined : match(voices));
   const Audio = globalThis.AudioContext || globalThis.webkitAudioContext;
   let audioReady;
   try {
@@ -126,7 +130,7 @@ export function stopSpeech() {
   currentSpeech = undefined;
 }
 
-export function speak(text, speech, rate, { following, onBuffer, onStart, onBoundary, onDone, onError }) {
+export function speak(text, speech, rate, { start, following, prosody, baseRate, onBuffer, onStart, onBoundary, onDone, onError }) {
   const controller = new AbortController();
   const { signal } = controller;
   let source;
@@ -169,28 +173,31 @@ export function speak(text, speech, rate, { following, onBuffer, onStart, onBoun
     bufferTimeout = setTimeout(onBuffer, 300);
     try {
       if (!audioContext) throw new Error('Web Audio unavailable');
-      const queued = speech.queue.get(text);
-      speech.queue.delete(text);
+      const queued = speech.queue.get(start);
+      speech.queue.delete(start);
       const queuedBuffer = queued ? await queued : null;
       if (signal.aborted) return;
-      const [{ buffer, speed }, ready] = await Promise.all([queuedBuffer ?? renderBuffer(text, speech, rate), speech.audioReady]);
+      const [{ buffer, speed }, ready] = await Promise.all([queuedBuffer ?? renderBuffer(text, speech, rate, prosody), speech.audioReady]);
       if (signal.aborted) return;
       if (!ready) throw new Error('Audio is blocked');
       if (!speech.started && speech.engine === 'natural') {
-        prefetchSpeech(following, speech, rate);
-        const next = speech.queue.get(following[0]);
+        prefetchSpeech(following, speech, baseRate);
+        const next = speech.queue.get(following[0]?.start);
         if (next) await next;
       }
       if (signal.aborted) return;
       speech.started = true;
       source = audioContext.createBufferSource();
       source.buffer = buffer;
-      source.playbackRate.value = speed;
+      // Preserve the Vietnamese male model's pitch contour for lexical tones.
+      const playbackRate = speech.language.startsWith('vi') && speech.choice === 'male'
+        ? speed : speed * (prosody?.pitch ?? 1);
+      source.playbackRate.value = playbackRate;
       source.connect(audioContext.destination);
       source.onended = () => finish(onDone);
       source.start();
       clearTimeout(bufferTimeout);
-      onStart({ duration: buffer.duration / speed });
+      onStart({ duration: buffer.duration / playbackRate });
     } catch {
       finish(onError);
     }
@@ -202,7 +209,7 @@ export function speak(text, speech, rate, { following, onBuffer, onStart, onBoun
       utterance.voice = speech.voice;
       utterance.lang = speech.voice.lang;
       utterance.rate = rate;
-      utterance.pitch = 0.95;
+      utterance.pitch = 0.95 * (prosody?.pitch ?? 1);
       utterance.onstart = () => { clearTimeout(startTimeout); onStart(); };
       utterance.onboundary = onBoundary;
       utterance.onend = () => finish(onDone);
